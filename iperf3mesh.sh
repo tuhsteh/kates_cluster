@@ -17,14 +17,14 @@ HOSTS=(
 # Use ansible_host IPs from hosts.inv — mDNS can be unreliable for
 # inter-node iperf3 connections between cluster members
 declare -A HOST_IP
-HOST_IP[kate0.local]=10.0.0.55
-HOST_IP[kate1.local]=10.0.0.62
-HOST_IP[kate2.local]=10.0.0.56
-HOST_IP[kate3.local]=10.0.0.61
-HOST_IP[kate4.local]=10.0.0.60
-HOST_IP[kate5.local]=10.0.0.57
-HOST_IP[kate6.local]=10.0.0.59
-HOST_IP[kate7.local]=10.0.0.58
+HOST_IP[kate0.local]=192.168.1.41
+HOST_IP[kate1.local]=192.168.1.42
+HOST_IP[kate2.local]=192.168.1.43
+HOST_IP[kate3.local]=192.168.1.44
+HOST_IP[kate4.local]=192.168.1.45
+HOST_IP[kate5.local]=192.168.1.46
+HOST_IP[kate6.local]=192.168.1.47
+HOST_IP[kate7.local]=192.168.1.48
 
 SSH_OPTS=(-F ssh.cfg -o ConnectTimeout=5 -o BatchMode=yes)
 
@@ -41,7 +41,7 @@ for server in "${HOSTS[@]}"; do
 
   for client in "${HOSTS[@]}"; do
     if [[ "$client" == "$server" ]]; then
-      RESULT["$client,$server"]="—"
+      RESULT["$client,$server"]="-  "
       continue
     fi
 
@@ -58,11 +58,11 @@ try:
     bps = d["end"]["sum_received"]["bits_per_second"]
     print(f"{bps/1e6:.2f}")
 except Exception:
-    print("—")
+    print("-  ")
 ')
       RESULT["$client,$server"]="${mbps}"
     else
-      RESULT["$client,$server"]="—"
+      RESULT["$client,$server"]="-  "
     fi
   done
 
@@ -76,7 +76,7 @@ done
 # Layout: 8-char left-justified label column + 8 × 7-char right-justified value
 # columns = 64 chars total; fits comfortably in an 80-column terminal.
 
-printf "\niperf3 mesh — Gbps (row=client → col=server)\n\n"
+printf "\niperf3 mesh — Mbps (row=client → col=server)\n\n"
 
 # Header row: blank label, then server short names (strip .local suffix)
 printf "%-8s" ""
