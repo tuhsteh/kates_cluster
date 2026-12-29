@@ -1,0 +1,9 @@
+---
+# Distributed Storage (GlusterFS + Samba + Cockpit)
+# Usage: ansible-playbook gluster-storage.yaml -i hosts.inv -e samba_user_password=...
+# Tags: gluster, samba, cockpit
+
+- name: Import shared Linux baseline
+  import_playbook: playbooks/shared/linux_base.yaml
+- name: Import shared Gluster storage roles
+  import_playbook: playbooks/shared/gluster_roles.yaml
