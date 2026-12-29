@@ -1,0 +1,27 @@
+---
+- name: Install Cockpit
+  ansible.builtin.apt:
+    name:
+      - cockpit
+      - cockpit-storaged
+      - cockpit-networkd
+      - samba
+    state: present
+    update_cache: false
+
+- name: Download 45Drives cockpit-file-sharing package
+  ansible.builtin.get_url:
+    url: "{{ cockpit_file_sharing_deb_url | trim }}"
+    dest: "/var/cache/cockpit-file-sharing-{{ cockpit_file_sharing_version }}.deb"
+    mode: "0644"
+
+- name: Install 45Drives cockpit-file-sharing package
+  ansible.builtin.apt:
+    deb: "/var/cache/cockpit-file-sharing-{{ cockpit_file_sharing_version }}.deb"
+    state: present
+
+- name: Enable and start cockpit.socket
+  ansible.builtin.service:
+    name: cockpit.socket
+    state: started
+    enabled: true
