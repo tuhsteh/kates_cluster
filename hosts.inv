@@ -1,14 +1,14 @@
 
 
 [stage_leader]
-kate0.local ansible_host=10.0.0.55
+kate0.local ansible_host=192.168.1.41
 
 [stage_members]
-kate1.local ansible_host=10.0.0.62
-kate2.local ansible_host=10.0.0.56
-kate3.local ansible_host=10.0.0.61
-kate4.local ansible_host=10.0.0.60
-kate5.local ansible_host=10.0.0.57
-kate6.local ansible_host=10.0.0.59
-kate7.local ansible_host=10.0.0.58
+kate1.local ansible_host=192.168.1.42
+kate2.local ansible_host=192.168.1.43
+kate3.local ansible_host=192.168.1.44
+kate4.local ansible_host=192.168.1.45
+kate5.local ansible_host=192.168.1.46
+kate6.local ansible_host=192.168.1.47
+kate7.local ansible_host=192.168.1.48
 
