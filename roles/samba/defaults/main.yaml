@@ -1,0 +1,13 @@
+---
+samba_workgroup: WORKGROUP
+samba_gluster_volume: gv0
+samba_gluster_servers: [kate0, kate1, kate2]
+samba_mount_point: /mnt/gluster
+samba_share_name: cluster
+samba_user: kate
+# Set via vault or -e; the task is skipped while empty.
+samba_user_password: ""
+samba_shares:
+  - name: "{{ samba_share_name }}"
+    path: "{{ samba_mount_point }}/{{ samba_gluster_volume }}"
+    valid_users: "{{ samba_user }}"

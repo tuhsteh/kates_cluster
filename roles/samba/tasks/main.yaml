@@ -1,0 +1,81 @@
+---
+- name: Install Samba
+  ansible.builtin.apt:
+    name:
+      - samba
+      - samba-vfs-modules
+      - glusterfs-client
+    state: present
+    update_cache: false
+
+- name: Create GlusterFS mount point
+  ansible.builtin.file:
+    path: "{{ samba_mount_point }}/{{ samba_gluster_volume }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Mount GlusterFS volume and persist in /etc/fstab
+  ansible.posix.mount:
+    path: "{{ samba_mount_point }}/{{ samba_gluster_volume }}"
+    src: "{{ samba_gluster_servers[0] }}:/{{ samba_gluster_volume }}"
+    fstype: glusterfs
+    opts: "defaults,_netdev,backup-volfile-servers={{ samba_gluster_servers[1:] | join(':') }},x-systemd.requires=glusterd.service"
+    dump: "0"
+    passno: "0"
+    state: mounted
+
+- name: Create Samba system user
+  ansible.builtin.user:
+    name: "{{ samba_user }}"
+    shell: /usr/sbin/nologin
+    create_home: false
+    state: present
+
+- name: Set share ownership
+  ansible.builtin.file:
+    path: "{{ samba_mount_point }}/{{ samba_gluster_volume }}"
+    owner: "{{ samba_user }}"
+    group: "{{ samba_user }}"
+    mode: "0775"
+
+- name: Deploy smb.conf
+  ansible.builtin.template:
+    src: smb.conf.j2
+    dest: /etc/samba/smb.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: testparm -s %s
+  notify: Restart smbd
+
+- name: Check whether Samba user already exists in the Samba database
+  ansible.builtin.command: pdbedit -L -u {{ samba_user }}
+  register: samba_pdbedit
+  changed_when: false
+  failed_when: false
+  when: samba_user_password | length > 0
+
+- name: Set Samba password
+  ansible.builtin.shell: |
+    set -o pipefail
+    printf '%s\n%s\n' "$SMB_PW" "$SMB_PW" | smbpasswd -a -s {{ samba_user }}
+  args:
+    executable: /bin/bash
+  environment:
+    SMB_PW: "{{ samba_user_password }}"
+  no_log: true
+  changed_when: true
+  when:
+    - samba_user_password | length > 0
+    - samba_pdbedit.rc != 0
+
+- name: Enable and start smbd and nmbd
+  ansible.builtin.service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop:
+    - smbd
+    - nmbd
