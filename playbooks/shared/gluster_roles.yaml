@@ -1,0 +1,17 @@
+# Shared GlusterFS storage roles: all nodes run glusterd, the leader is the SMB/Cockpit gateway
+
+- name: Configure GlusterFS storage on all nodes
+  hosts: stage_leader:stage_members
+  become: true
+  roles:
+    - role: glusterfs
+      tags: [gluster]
+
+- name: Configure SMB and Cockpit gateway on stage leader
+  hosts: stage_leader
+  become: true
+  roles:
+    - role: samba
+      tags: [samba]
+    - role: cockpit
+      tags: [cockpit]
