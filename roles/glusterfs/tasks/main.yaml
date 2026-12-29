@@ -1,0 +1,62 @@
+---
+- name: Install GlusterFS server
+  ansible.builtin.apt:
+    name:
+      - glusterfs-server
+      - glusterfs-client
+      - attr
+    state: present
+    update_cache: false
+
+- name: Add cluster peers to /etc/hosts
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    marker: "# {mark} ANSIBLE GLUSTERFS PEERS"
+    block: |
+      {% for host in groups['stage_leader'] + groups['stage_members'] %}
+      {{ hostvars[host].ansible_host }} {{ hostvars[host].inventory_hostname_short }}
+      {% endfor %}
+    mode: "0644"
+
+- name: Enable and start glusterd
+  ansible.builtin.service:
+    name: glusterd
+    state: started
+    enabled: true
+
+- name: Create brick directories for volumes this host contributes to
+  ansible.builtin.file:
+    path: "{{ glusterfs_brick_root }}/{{ item.name }}/brick"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ glusterfs_volumes }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: inventory_hostname_short in item.bricks
+
+- name: Probe peers from the primary node
+  community.gluster.gluster_peer:
+    state: present
+    nodes: "{{ (groups['stage_leader'] + groups['stage_members'])
+      | map('extract', hostvars, 'inventory_hostname_short')
+      | reject('equalto', hostvars[glusterfs_primary].inventory_hostname_short) | list }}"
+  run_once: true
+  delegate_to: "{{ glusterfs_primary }}"
+
+- name: Create and start volumes
+  community.gluster.gluster_volume:
+    name: "{{ item.name }}"
+    state: started
+    bricks: "{{ glusterfs_brick_root }}/{{ item.name }}/brick"
+    cluster: "{{ item.bricks }}"
+    replicas: "{{ item.replicas }}"
+    transport: tcp
+    options: "{{ item.options | default({}) }}"
+    force: true
+  loop: "{{ glusterfs_volumes }}"
+  loop_control:
+    label: "{{ item.name }}"
+  run_once: true
+  delegate_to: "{{ glusterfs_primary }}"

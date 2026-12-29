@@ -1,0 +1,15 @@
+---
+glusterfs_brick_root: "{{ '/data/gluster' if board_platform == 'nanopc-t4' else '/mnt/ssd/gluster' }}"
+
+# Short hostnames (inventory_hostname_short) used as peer names and brick hosts.
+# Bricks are consumed in order, in consecutive groups of `replicas`.
+glusterfs_volumes:
+  - name: gv0
+    replicas: 3
+    bricks: [kate0, kate1, kate2, kate3, kate4, kate5]
+    options:
+      cluster.quorum-type: auto
+      performance.cache-size: 128MB
+
+# Hosts that run the one-time peer probe and volume creation.
+glusterfs_primary: "{{ groups['stage_leader'][0] }}"
