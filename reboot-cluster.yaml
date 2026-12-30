@@ -1,0 +1,47 @@
+---
+# Rolling reboot
+# Restart every node one at a time: members first, the leader last, so the cluster stays reachable
+# for as long as possible. Each node must come back before the next one is rebooted.
+# Usage: ansible-playbook reboot-cluster.yaml -e reboot_confirm=true [--limit kate1.local]
+# Optional: -e reboot_pause_seconds=60 waits between nodes (default 30) so k3s/Longhorn/Gluster can resync.
+
+- name: Confirm reboot
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require explicit reboot confirmation
+      ansible.builtin.assert:
+        that: (reboot_confirm | default(false) | bool) or ansible_check_mode
+        fail_msg: This playbook reboots every node. Re-run with -e reboot_confirm=true to proceed.
+        success_msg: Reboot confirmed
+      tags: [always]
+
+- name: Reboot stage members (one at a time)
+  hosts: stage_members
+  become: true
+  gather_facts: false
+  serial: 1
+  tasks:
+    - name: Reboot node and wait for it to return
+      ansible.builtin.reboot:
+        reboot_timeout: 600
+      tags: [reboot]
+
+    - name: Pause for services to resync
+      ansible.builtin.pause:
+        seconds: "{{ reboot_pause_seconds | default(30) | int }}"
+      when: not ansible_check_mode
+      tags: [reboot]
+
+- name: Reboot stage leader (last)
+  hosts: stage_leader
+  become: true
+  gather_facts: false
+  serial: 1
+  tasks:
+    - name: Reboot node and wait for it to return
+      ansible.builtin.reboot:
+        reboot_timeout: 600
+      tags: [reboot]
