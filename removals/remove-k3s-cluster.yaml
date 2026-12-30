@@ -1,0 +1,117 @@
+---
+# Remove the K3s platform installed by k3s-cluster.yaml / selenium-grid.yaml
+# (k3s, Longhorn, registry, Prometheus, Selenium). Everything running in the cluster goes with it.
+# Usage: ansible-playbook removals/remove-k3s-cluster.yaml -e remove_confirm=true [-e remove_purge_data=true]
+# Keeps: the Linux baseline (including sysctl_k3s/cgroup/kernel_modules) and apt packages
+# (open-iscsi, nfs-common, cryptsetup, dmsetup, apache2-utils).
+# remove_purge_data=true also deletes the Longhorn replica data directory (PVC contents).
+
+- name: Confirm removal
+  import_playbook: shared/confirm.yaml
+
+# Members first so the agents leave before the server disappears.
+- name: Remove K3s from stage members
+  hosts: stage_members
+  become: true
+  roles:
+    - role: board_detect
+      tags: [always]
+  vars_files:
+    - ../roles/k3s_member/defaults/main.yaml
+    - ../roles/longhorn_prereqs/defaults/main.yaml
+  vars:
+    remove_purge_data: false
+  tasks:
+    - name: Check for k3s agent uninstall script
+      ansible.builtin.stat:
+        path: /usr/local/bin/k3s-agent-uninstall.sh
+      register: remove_k3s_agent_uninstall
+
+    - name: Run k3s agent uninstall script
+      ansible.builtin.command:
+        cmd: /usr/local/bin/k3s-agent-uninstall.sh
+      changed_when: true
+      when: remove_k3s_agent_uninstall.stat.exists
+      tags: [k3s]
+
+    - name: Remove k3s agent leftovers
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/rancher
+        - /etc/systemd/system/k3s-agent.service.d
+        - /usr/local/bin/k3s-install.sh
+        - "{{ k3s_member_data_dir }}"
+        - /etc/modules-load.d/longhorn.conf
+      tags: [k3s, storage]
+
+    - name: Remove Longhorn data directory
+      ansible.builtin.file:
+        path: "{{ longhorn_prereqs_data_dir }}"
+        state: absent
+      when: remove_purge_data | bool
+      tags: [storage]
+
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
+      tags: [k3s]
+
+- name: Remove K3s from stage leader
+  hosts: stage_leader
+  become: true
+  roles:
+    - role: board_detect
+      tags: [always]
+  vars_files:
+    - ../roles/k3s_leader/defaults/main.yaml
+    - ../roles/longhorn_prereqs/defaults/main.yaml
+  vars:
+    remove_purge_data: false
+  tasks:
+    - name: Check for k3s uninstall script
+      ansible.builtin.stat:
+        path: /usr/local/bin/k3s-uninstall.sh
+      register: remove_k3s_uninstall
+
+    - name: Run k3s uninstall script
+      ansible.builtin.command:
+        cmd: /usr/local/bin/k3s-uninstall.sh
+      changed_when: true
+      when: remove_k3s_uninstall.stat.exists
+      tags: [k3s]
+
+    - name: Remove k3s leader and workload leftovers
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/rancher
+        - /etc/systemd/system/k3s.service.d
+        - /usr/local/bin/k3s-install.sh
+        - /usr/local/bin/helm
+        - /home/pi/htpasswd
+        - "{{ k3s_leader_data_dir }}"
+        - /etc/modules-load.d/longhorn.conf
+      tags: [k3s, registry, monitoring, selenium, storage]
+
+    - name: Remove Longhorn data directory
+      ansible.builtin.file:
+        path: "{{ longhorn_prereqs_data_dir }}"
+        state: absent
+      when: remove_purge_data | bool
+      tags: [storage]
+
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
+      tags: [k3s]
+
+    - name: Remove kubeconfig fetched to the workstation
+      ansible.builtin.file:
+        path: "{{ lookup('env', 'HOME') }}/.kube/k3s-kate.yaml"
+        state: absent
+      delegate_to: localhost
+      become: false
+      tags: [k3s]

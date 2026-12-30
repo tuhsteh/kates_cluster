@@ -1,0 +1,135 @@
+---
+# Remove the GlusterFS/Samba/Cockpit stack installed by gluster-storage.yaml
+# Usage: ansible-playbook removals/remove-gluster-storage.yaml -e remove_confirm=true [-e remove_purge_data=true]
+# Keeps: the Linux baseline. Removes the Gluster volume definition, peers, mount and packages.
+# remove_purge_data=true also deletes the brick directories (the replicated data) and the Samba user.
+
+- name: Confirm removal
+  import_playbook: shared/confirm.yaml
+
+- name: Remove SMB and Cockpit gateway from stage leader
+  hosts: stage_leader
+  become: true
+  vars_files:
+    - ../roles/samba/defaults/main.yaml
+  vars:
+    remove_purge_data: false
+  tasks:
+    - name: Gather service facts
+      ansible.builtin.service_facts:
+
+    - name: Stop and disable gateway services
+      ansible.builtin.service:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+      loop:
+        - smbd
+        - nmbd
+        - cockpit.socket
+      when: (item ~ '.service') in ansible_facts.services or item in ansible_facts.services
+      tags: [samba, cockpit]
+
+    - name: Unmount GlusterFS volume and remove it from /etc/fstab
+      ansible.posix.mount:
+        path: "{{ samba_mount_point }}/{{ samba_gluster_volume }}"
+        state: absent
+      tags: [samba]
+
+    - name: Remove gateway packages
+      ansible.builtin.apt:
+        name:
+          - cockpit-file-sharing
+          - cockpit
+          - cockpit-storaged
+          - cockpit-networkd
+          - samba
+          - samba-vfs-modules
+        state: absent
+        purge: true
+        autoremove: true
+      tags: [samba, cockpit]
+
+    - name: Remove Samba user
+      ansible.builtin.user:
+        name: "{{ samba_user }}"
+        state: absent
+      when: remove_purge_data | bool
+      tags: [samba]
+
+- name: Remove GlusterFS volumes and peers
+  hosts: stage_leader
+  become: true
+  vars_files:
+    - ../roles/glusterfs/defaults/main.yaml
+  tasks:
+    - name: Check for gluster CLI
+      ansible.builtin.stat:
+        path: /usr/sbin/gluster
+      register: remove_gluster_cli
+
+    - name: Stop and delete volumes
+      community.gluster.gluster_volume:
+        name: "{{ item.name }}"
+        state: absent
+      loop: "{{ glusterfs_volumes }}"
+      loop_control:
+        label: "{{ item.name }}"
+      when: remove_gluster_cli.stat.exists
+      tags: [gluster]
+
+    - name: Detach peers
+      community.gluster.gluster_peer:
+        state: absent
+        nodes: "{{ groups['stage_members'] | map('extract', hostvars, 'inventory_hostname_short') | list }}"
+      when: remove_gluster_cli.stat.exists
+      tags: [gluster]
+
+- name: Remove GlusterFS from all nodes
+  hosts: stage_leader:stage_members
+  become: true
+  vars_files:
+    - ../roles/glusterfs/defaults/main.yaml
+  vars:
+    remove_purge_data: false
+  roles:
+    - role: board_detect
+      tags: [always]
+  tasks:
+    - name: Gather service facts
+      ansible.builtin.service_facts:
+
+    - name: Stop and disable glusterd
+      ansible.builtin.service:
+        name: glusterd
+        state: stopped
+        enabled: false
+      when: "'glusterd.service' in ansible_facts.services"
+      tags: [gluster]
+
+    - name: Remove GlusterFS packages
+      ansible.builtin.apt:
+        name:
+          - glusterfs-server
+          - glusterfs-client
+        state: absent
+        purge: true
+        autoremove: true
+      tags: [gluster]
+
+    - name: Remove cluster peers block from /etc/hosts
+      ansible.builtin.blockinfile:
+        path: /etc/hosts
+        marker: "# {mark} ANSIBLE GLUSTERFS PEERS"
+        state: absent
+      tags: [gluster]
+
+    - name: Remove Gluster state and brick directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /var/lib/glusterd
+        - "{{ glusterfs_brick_root }}"
+      when: remove_purge_data | bool
+      tags: [gluster]

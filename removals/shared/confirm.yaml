@@ -1,0 +1,19 @@
+---
+# Safety gate imported first by every removals/remove-*.yaml playbook.
+# Nothing touches a node until the operator passes -e remove_confirm=true.
+
+- name: Confirm removal
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require explicit removal confirmation
+      ansible.builtin.assert:
+        that: (remove_confirm | default(false) | bool) or ansible_check_mode
+        fail_msg: >-
+          This playbook removes software from the cluster. Re-run with
+          -e remove_confirm=true to proceed. Add -e remove_purge_data=true to
+          also delete persistent data (models, volumes, bricks).
+        success_msg: "Removal confirmed (purge data: {{ remove_purge_data | default(false) | bool }})"
+      tags: [always]

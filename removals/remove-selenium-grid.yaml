@@ -1,0 +1,89 @@
+---
+# Remove only the Selenium workloads (grid + FileBrowser media) and leave k3s, Longhorn and the registry running.
+# Usage: ansible-playbook removals/remove-selenium-grid.yaml -e remove_confirm=true [-e remove_purge_data=true]
+# Needs a running k3s server; when k3s is absent there is nothing to remove.
+# remove_purge_data=true also deletes the selenium-storage PVC (screenshots/videos), its
+# StorageClass and the selenium namespace.
+
+- name: Confirm removal
+  import_playbook: shared/confirm.yaml
+
+- name: Remove Selenium workloads from stage leader
+  hosts: stage_leader
+  become: true
+  vars_files:
+    - ../roles/selenium_media/defaults/main.yaml
+    - ../roles/selenium_grid/defaults/main.yaml
+  vars:
+    remove_purge_data: false
+    remove_kubeconfig: /etc/rancher/k3s/k3s.yaml
+  environment:
+    KUBECONFIG: "{{ remove_kubeconfig }}"
+  tasks:
+    - name: Check for k3s kubeconfig
+      ansible.builtin.stat:
+        path: "{{ remove_kubeconfig }}"
+      register: remove_selenium_kubeconfig
+
+    - name: Check for helm
+      ansible.builtin.stat:
+        path: /usr/local/bin/helm
+      register: remove_selenium_helm
+
+    - name: Uninstall Selenium Grid Helm release
+      ansible.builtin.command:
+        argv:
+          - helm
+          - uninstall
+          - "{{ selenium_grid_helm_release }}"
+          - --namespace
+          - "{{ selenium_grid_namespace }}"
+      register: remove_selenium_helm_uninstall
+      changed_when: remove_selenium_helm_uninstall.rc == 0
+      failed_when: remove_selenium_helm_uninstall.rc != 0 and 'not found' not in remove_selenium_helm_uninstall.stderr
+      when: remove_selenium_kubeconfig.stat.exists and remove_selenium_helm.stat.exists
+      tags: [selenium]
+
+    - name: Delete FileBrowser Deployment and Service
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - delete
+          - "{{ item }}"
+          - selenium-media-filebrowser
+          - --namespace
+          - "{{ selenium_media_namespace }}"
+          - --ignore-not-found=true
+      register: remove_selenium_media
+      changed_when: remove_selenium_media.stdout | length > 0
+      loop:
+        - deployment
+        - service
+      when: remove_selenium_kubeconfig.stat.exists
+      tags: [selenium]
+
+    - name: Purge Selenium media storage
+      when: remove_selenium_kubeconfig.stat.exists and (remove_purge_data | bool)
+      tags: [selenium]
+      block:
+        - name: Delete selenium namespace (including the media PVC)
+          ansible.builtin.command:
+            argv:
+              - kubectl
+              - delete
+              - namespace
+              - "{{ selenium_media_namespace }}"
+              - --ignore-not-found=true
+          register: remove_selenium_ns
+          changed_when: remove_selenium_ns.stdout | length > 0
+
+        - name: Delete Longhorn RWX StorageClass
+          ansible.builtin.command:
+            argv:
+              - kubectl
+              - delete
+              - storageclass
+              - "{{ selenium_media_storageclass_name }}"
+              - --ignore-not-found=true
+          register: remove_selenium_sc
+          changed_when: remove_selenium_sc.stdout | length > 0

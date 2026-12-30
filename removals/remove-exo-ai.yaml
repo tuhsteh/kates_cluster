@@ -1,0 +1,135 @@
+---
+# Remove the exo AI environment (exo, LocalAI, open-webui) installed by exo-ai.yaml
+# Usage: ansible-playbook removals/remove-exo-ai.yaml -e remove_confirm=true [-e remove_purge_data=true]
+# Keeps: the Linux baseline, apt packages (docker.io, nodejs, build tools), the `therm` role output.
+# remove_purge_data=true also deletes models, the exo checkout/user and the open-webui volume.
+
+- name: Confirm removal
+  import_playbook: shared/confirm.yaml
+
+- name: Remove AI workload from all nodes
+  hosts: stage_leader:stage_members
+  become: true
+  vars_files:
+    - ../roles/exo/defaults/main.yaml
+    - ../roles/localai/defaults/main.yaml
+  vars:
+    remove_purge_data: false
+  tasks:
+    - name: Check for exo service unit
+      ansible.builtin.stat:
+        path: /etc/systemd/system/exo.service
+      register: remove_exo_unit
+
+    - name: Stop and disable exo
+      ansible.builtin.systemd:
+        name: exo
+        state: stopped
+        enabled: false
+      when: remove_exo_unit.stat.exists
+      tags: [ai]
+
+    - name: Remove exo service unit
+      ansible.builtin.file:
+        path: /etc/systemd/system/exo.service
+        state: absent
+      when: remove_exo_unit.stat.exists
+      tags: [ai]
+
+    - name: Check for localai service shim
+      ansible.builtin.stat:
+        path: /etc/systemd/system/localai.service
+      register: remove_localai_unit
+
+    - name: Stop and disable localai service shim
+      ansible.builtin.systemd:
+        name: localai
+        state: stopped
+        enabled: false
+      when: remove_localai_unit.stat.exists
+      tags: [ai]
+
+    - name: Remove localai service shim
+      ansible.builtin.file:
+        path: /etc/systemd/system/localai.service
+        state: absent
+      when: remove_localai_unit.stat.exists
+      tags: [ai]
+
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
+      tags: [ai]
+
+    - name: Remove LocalAI temp cleanup cron
+      ansible.builtin.cron:
+        name: localai-temp-cleanup
+        user: root
+        state: absent
+      tags: [ai]
+
+    - name: Check for docker
+      ansible.builtin.stat:
+        path: /usr/bin/docker
+      register: remove_docker_bin
+
+    - name: Remove AI containers
+      ansible.builtin.command:
+        argv:
+          - docker
+          - rm
+          - -f
+          - "{{ item }}"
+      register: remove_ai_containers
+      changed_when: remove_ai_containers.rc == 0
+      failed_when: remove_ai_containers.rc != 0 and 'No such container' not in remove_ai_containers.stderr
+      loop:
+        - open-webui
+        - localai
+      when: remove_docker_bin.stat.exists
+      tags: [ai]
+
+    - name: Purge AI data and images
+      when: remove_purge_data | bool
+      tags: [ai]
+      block:
+        - name: Remove open-webui volume
+          ansible.builtin.command:
+            argv:
+              - docker
+              - volume
+              - rm
+              - open-webui
+          register: remove_webui_volume
+          changed_when: remove_webui_volume.rc == 0
+          failed_when: remove_webui_volume.rc != 0 and 'No such volume' not in remove_webui_volume.stderr
+          when: remove_docker_bin.stat.exists
+
+        - name: Remove AI container images
+          ansible.builtin.command:
+            argv:
+              - docker
+              - rmi
+              - "{{ item }}"
+          register: remove_ai_images
+          changed_when: remove_ai_images.rc == 0
+          failed_when: remove_ai_images.rc != 0 and 'No such image' not in remove_ai_images.stderr
+          loop:
+            - ghcr.io/open-webui/open-webui:main
+            - "{{ localai_image }}"
+          when: remove_docker_bin.stat.exists
+
+        - name: Remove AI data directories and exo checkout
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: absent
+          loop:
+            - "{{ exo_repo_dest }}"
+            - "{{ exo_models_dir }}"
+            - "{{ localai_models_dir }}"
+
+        - name: Remove exo system user and home directory
+          ansible.builtin.user:
+            name: "{{ exo_user }}"
+            state: absent
+            remove: true
