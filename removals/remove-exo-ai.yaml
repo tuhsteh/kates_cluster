@@ -68,10 +68,35 @@
         state: absent
       tags: [ai]
 
-    - name: Check for docker
-      ansible.builtin.stat:
-        path: /usr/bin/docker
+    - name: Check that docker is usable
+      ansible.builtin.command:
+        argv:
+          - docker
+          - info
       register: remove_docker_bin
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Check for leftover docker and containerd storage
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /var/lib/docker
+        - /var/lib/containerd
+      register: remove_docker_storage
+      tags: [ai]
+
+    - name: Report leftover docker storage when docker is unusable
+      ansible.builtin.debug:
+        msg: "{{ item.item }} still exists; images or containers may remain on disk"
+      loop: "{{ remove_docker_storage.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when:
+        - remove_docker_bin.rc != 0
+        - item.stat.exists
+      tags: [ai]
 
     - name: Remove AI containers
       ansible.builtin.command:
@@ -86,7 +111,7 @@
       loop:
         - open-webui
         - localai
-      when: remove_docker_bin.stat.exists
+      when: remove_docker_bin.rc == 0
       tags: [ai]
 
     - name: Purge AI data and images
@@ -103,7 +128,7 @@
           register: remove_webui_volume
           changed_when: remove_webui_volume.rc == 0
           failed_when: remove_webui_volume.rc != 0 and 'No such volume' not in remove_webui_volume.stderr
-          when: remove_docker_bin.stat.exists
+          when: remove_docker_bin.rc == 0
 
         - name: Remove AI container images
           ansible.builtin.command:
@@ -117,7 +142,7 @@
           loop:
             - ghcr.io/open-webui/open-webui:main
             - "{{ localai_image }}"
-          when: remove_docker_bin.stat.exists
+          when: remove_docker_bin.rc == 0
 
         - name: Remove AI data directories and exo checkout
           ansible.builtin.file:
