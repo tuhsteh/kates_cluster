@@ -1,5 +1,12 @@
 ---
 cockpit_file_sharing_version: "4.6.4"
 cockpit_file_sharing_revision: "1"
+cockpit_file_sharing_releases: "https://github.com/45Drives/cockpit-file-sharing/releases"
+
+# Shortened variable names for lint
+cockpit_fsv: "{{ cockpit_file_sharing_version }}"
+cockpit_fsr: "{{ cockpit_file_sharing_revision }}"
+cockpit_fsru: "{{ cockpit_file_sharing_releases }}"
+
 cockpit_file_sharing_deb_url: >-
-  https://github.com/45Drives/cockpit-file-sharing/releases/download/v{{ cockpit_file_sharing_version }}/cockpit-file-sharing_{{ cockpit_file_sharing_version }}-{{ cockpit_file_sharing_revision }}{{ ansible_facts['distribution_release'] }}_all.deb
+  "{{ cockpit_fsru }}/download/v{{ cockpit_fsv }}/cockpit-file-sharing_{{ cockpit_fsv }}-{{ cockpit_fsr }}{{ ansible_facts['distribution_release'] }}_all.deb"
