@@ -48,6 +48,8 @@
       tags: [linux]
     - role: apt_get
       tags: [linux]
+    - role: security_updates_check
+      tags: [linux, security]
     - role: iperf3
       tags: [tools]
 
@@ -99,5 +101,7 @@
       tags: [linux]
     - role: apt_get
       tags: [linux]
+    - role: security_updates_check
+      tags: [linux, security]
     - role: iperf3
       tags: [tools]

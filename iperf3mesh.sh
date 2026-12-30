@@ -73,15 +73,16 @@ except Exception:
 done
 
 # ── Print results table ──────────────────────────────────────────────────────
-# Layout: 8-char left-justified label column + 8 × 7-char right-justified value
-# columns = 64 chars total; fits comfortably in an 80-column terminal.
+# Layout: 8-char left-justified label column + 8 × 8-char right-justified value
+# columns = 72 chars total; fits comfortably in an 80-column terminal.
 
+printf "\niperf3 mesh — Mbps (row=client → col=server)\n\n"
 printf "\niperf3 mesh — Mbps (row=client → col=server)\n\n"
 
 # Header row: blank label, then server short names (strip .local suffix)
 printf "%-8s" ""
 for server in "${HOSTS[@]}"; do
-  printf "%7s" "${server%.local}"
+  printf "%8s" "${server%.local}"
 done
 printf "\n"
 
@@ -89,7 +90,7 @@ printf "\n"
 for client in "${HOSTS[@]}"; do
   printf "%-8s" "${client%.local}"
   for server in "${HOSTS[@]}"; do
-    printf "%7s" "${RESULT["$client,$server"]}"
+    printf "%8s" "${RESULT["$client,$server"]}"
   done
   printf "\n"
 done

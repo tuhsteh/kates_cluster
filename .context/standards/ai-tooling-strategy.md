@@ -1,7 +1,7 @@
 # AI Tooling Choices and Strategies
 
 **Scope:** Operational guidance for AI-assisted coding and local LLM usage in this repository.  
-**Primary repo context:** Ansible-managed Raspberry Pi cluster with role-based playbooks.
+**Primary repo context:** Ansible-managed ARM SBC cluster (NanoPC-T4 primary, Raspberry Pi supported) with role-based playbooks.
 
 ---
 

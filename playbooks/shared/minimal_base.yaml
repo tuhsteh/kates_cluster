@@ -46,6 +46,8 @@
       tags: [linux]
     - role: apt_get
       tags: [linux]
+    - role: security_updates_check
+      tags: [linux, security]
     - role: therm
       tags: [linux, therm]
 
@@ -93,5 +95,7 @@
       tags: [linux]
     - role: apt_get
       tags: [linux]
+    - role: security_updates_check
+      tags: [linux, security]
     - role: therm
       tags: [linux, therm]
