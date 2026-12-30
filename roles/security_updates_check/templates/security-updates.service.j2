@@ -1,0 +1,9 @@
+[Unit]
+Description=Check for Debian security updates
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/security-updates-check{% if security_updates_check_auto_apply %} --apply{% if security_updates_check_auto_reboot %} --reboot-if-required{% endif %}{% endif %}
+

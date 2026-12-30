@@ -1,0 +1,26 @@
+---
+# Install pending security updates from the scheduled timer (off by default; reports only).
+security_updates_check_auto_apply: false
+# Reboot after an automatic apply when /run/reboot-required exists. Only used with auto_apply
+# and by the security_updates_apply role.
+security_updates_check_auto_reboot: true
+# First run time (HH:MM); each host is offset by stagger_minutes per inventory position
+# so nodes never update or reboot at the same time.
+security_updates_check_start_time: "03:00"
+security_updates_check_stagger_minutes: 15
+# Package name globs never installed automatically (kernel and boot packages are risky on these boards).
+security_updates_check_hold_patterns:
+  - "linux-image-*"
+  - "linux-headers-*"
+  - "raspi-firmware"
+  - "u-boot*"
+  - "*-kernel*"
+# SMTP notification. Leave smtp_host empty to disable email (report file only).
+# Put smtp_password in ansible-vault, not in plain text.
+security_updates_check_smtp_host: ""
+security_updates_check_smtp_port: 587
+security_updates_check_smtp_starttls: true
+security_updates_check_smtp_user: ""
+security_updates_check_smtp_password: ""
+security_updates_check_mail_from: ""
+security_updates_check_mail_to: []

@@ -1,0 +1,21 @@
+---
+- name: Install pending security updates now
+  ansible.builtin.command: /usr/local/sbin/security-updates-check --apply
+  register: security_updates_apply_result
+  changed_when: "'installed' in security_updates_apply_result.stdout"
+
+- name: Show security update result
+  ansible.builtin.debug:
+    msg: "{{ security_updates_apply_result.stdout_lines }}"
+
+- name: Check whether a reboot is required
+  ansible.builtin.stat:
+    path: /run/reboot-required
+  register: security_updates_apply_reboot_flag
+
+- name: Reboot when required
+  ansible.builtin.reboot:
+    reboot_timeout: 600
+  when:
+    - security_updates_check_auto_reboot | bool
+    - security_updates_apply_reboot_flag.stat.exists

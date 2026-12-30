@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Report (and optionally install) pending Debian security updates.
+
+Always writes /var/lib/security-updates/pending.json and emails when the
+pending set changes. --apply installs the pending security packages, minus
+any matching the hold patterns in /etc/security-updates/config.json.
+--reboot-if-required reboots afterwards when /run/reboot-required exists.
+"""
+import argparse
+import fnmatch
+import json
+import os
+import re
+import smtplib
+import socket
+import subprocess
+import sys
+from email.message import EmailMessage
+
+CONFIG = "/etc/security-updates/config.json"
+STATE_DIR = "/var/lib/security-updates"
+PENDING = os.path.join(STATE_DIR, "pending.json")
+NOTIFIED = os.path.join(STATE_DIR, "notified.json")
+INST = re.compile(r"^Inst (\S+) \[([^\]]*)\] \((\S+) ([^)]*)\)")
+
+
+def run(cmd):
+    return subprocess.run(cmd, capture_output=True, text=True, check=False)
+
+
+def load(path, default):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return default
+
+
+def pending_security():
+    run(["apt-get", "update", "-qq"])
+    result = run(["apt-get", "-s", "upgrade"])
+    if result.returncode != 0:
+        sys.exit("apt-get -s upgrade failed: " + result.stderr.strip())
+    found = []
+    for line in result.stdout.splitlines():
+        match = INST.match(line)
+        if match and "-security" in match.group(4):
+            found.append({"name": match.group(1), "from": match.group(2), "to": match.group(3)})
+    return found
+
+
+def send_mail(cfg, host, packages, applied):
+    mail = cfg.get("smtp", {})
+    if not (mail.get("host") and mail.get("to")):
+        return
+    msg = EmailMessage()
+    msg["Subject"] = "[%s] %d security update(s) %s" % (
+        host, len(packages), "installed" if applied else "pending")
+    msg["From"] = mail.get("from") or "security-updates@" + host
+    msg["To"] = ", ".join(mail["to"])
+    msg.set_content("\n".join("%s %s -> %s" % (p["name"], p["from"], p["to"]) for p in packages))
+    with smtplib.SMTP(mail["host"], int(mail.get("port", 587)), timeout=30) as smtp:
+        if mail.get("starttls", True):
+            smtp.starttls()
+        if mail.get("user"):
+            smtp.login(mail["user"], mail.get("password", ""))
+        smtp.send_message(msg)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--apply", action="store_true")
+    parser.add_argument("--reboot-if-required", action="store_true")
+    args = parser.parse_args()
+
+    cfg = load(CONFIG, {})
+    host = socket.gethostname()
+    os.makedirs(STATE_DIR, exist_ok=True)
+
+    packages = pending_security()
+    holds = cfg.get("hold_patterns", [])
+    held = [p for p in packages if any(fnmatch.fnmatch(p["name"], h) for h in holds)]
+    installable = [p for p in packages if p not in held]
+    applied = False
+
+    if args.apply and installable:
+        env = dict(os.environ, DEBIAN_FRONTEND="noninteractive")
+        result = subprocess.run(
+            ["apt-get", "-y", "-o", "Dpkg::Options::=--force-confold", "install",
+             "--only-upgrade"] + [p["name"] for p in installable],
+            env=env, check=False)
+        if result.returncode != 0:
+            sys.exit("apt-get install failed")
+        applied = True
+
+    reboot_required = os.path.exists("/run/reboot-required")
+    with open(PENDING, "w", encoding="utf-8") as handle:
+        json.dump({"host": host, "pending": [] if applied else packages, "held": held,
+                   "applied": installable if applied else [],
+                   "reboot_required": reboot_required}, handle, indent=2)
+
+    signature = sorted("%s=%s" % (p["name"], p["to"]) for p in packages)
+    if packages and signature != load(NOTIFIED, {}).get("signature"):
+        send_mail(cfg, host, packages, applied)
+        with open(NOTIFIED, "w", encoding="utf-8") as handle:
+            json.dump({"signature": signature}, handle)
+
+    print("%s: %d security update(s) %s, %d held, reboot required: %s" % (
+        host, len(packages), "installed" if applied else "pending", len(held), reboot_required))
+
+    if args.reboot_if_required and reboot_required:
+        run(["systemctl", "reboot"])
+
+
+if __name__ == "__main__":
+    main()

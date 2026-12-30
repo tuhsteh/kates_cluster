@@ -1,0 +1,13 @@
+---
+# Security updates
+# Install pending Debian security updates now, one node at a time (reboots if required and enabled).
+# Usage: ansible-playbook security-updates.yaml -i hosts.inv
+# The scheduled check/notify timer comes from the security_updates_check role in the shared baselines.
+
+- name: Apply security updates (one node at a time)
+  hosts: all
+  become: true
+  serial: 1
+  roles:
+    - role: security_updates_apply
+      tags: [apply]

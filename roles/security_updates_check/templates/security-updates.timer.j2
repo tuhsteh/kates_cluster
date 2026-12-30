@@ -1,0 +1,11 @@
+{% set start = security_updates_check_start_time.split(':') %}
+{% set offset = (start[0] | int * 60) + (start[1] | int) + (groups['all'].index(inventory_hostname) * security_updates_check_stagger_minutes) %}
+[Unit]
+Description=Daily Debian security update check
+
+[Timer]
+OnCalendar=*-*-* {{ '%02d' % ((offset // 60) % 24) }}:{{ '%02d' % (offset % 60) }}:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

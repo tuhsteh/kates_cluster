@@ -1,0 +1,12 @@
+{{ {
+  'hold_patterns': security_updates_check_hold_patterns,
+  'smtp': {
+    'host': security_updates_check_smtp_host,
+    'port': security_updates_check_smtp_port,
+    'starttls': security_updates_check_smtp_starttls,
+    'user': security_updates_check_smtp_user,
+    'password': security_updates_check_smtp_password,
+    'from': security_updates_check_mail_from,
+    'to': security_updates_check_mail_to
+  }
+} | to_nice_json }}
